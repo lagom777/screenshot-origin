@@ -29,14 +29,18 @@ export function pathOf({ pathname, hash }: { pathname: string; hash: string }): 
 const matches = (pattern: string[], parts: string[]): boolean =>
   pattern.every((part, i) => part === "*" || (parts[i] !== undefined && (isPlaceholder(part) || part === parts[i]))) && (pattern.at(-1) === "*" || pattern.length === parts.length);
 
-/** Join a pattern that the app gave. Its fixed parts are checked too, in case it is a real address. */
-export const cleanPattern = (pattern: string): string => join(split(pattern.replace(/[?#](?!\/).*$/, "")).map((part) => (part === "#" || isPlaceholder(part) || isName(part) ? part : ":id")));
+/** Join a pattern that the app gave. Fixed parts from `pages` stay as written: the developer put them in the build. */
+const joinPattern = (pattern: string, keepFixedParts: boolean): string =>
+  join(split(pattern.replace(/[?#](?!\/).*$/, "")).map((part) => (keepFixedParts || part === "#" || isPlaceholder(part) || isName(part) ? part : ":id")));
+
+/** A pattern from `setPage` is checked too, in case it is a real address. */
+export const cleanPattern = (pattern: string): string => joinPattern(pattern, false);
 
 /** `/orders/991` as `/orders/:id`. The first pattern that fits is used, and without one it is worked out. */
 export function patternOf(path: string, patterns: string[]): string {
   const parts = split(path).map(decode);
   const known = patterns.find((pattern) => matches(split(pattern), parts));
-  return known ? cleanPattern(known) : join(parts.map((part) => (part === "#" || isName(part) ? part : ":id")));
+  return known ? joinPattern(known, true) : join(parts.map((part) => (part === "#" || isName(part) ? part : ":id")));
 }
 
 const join = (parts: string[]): string => `/${parts.join("/")}`.replace(/[|\p{C}\p{Z}]/gu, "_");
