@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { generate } from "lean-qr";
 import sharp from "sharp";
@@ -70,4 +70,22 @@ test("read: exit status still distinguishes a code-free picture from a failed re
   expect(noCode.code).toBe(1);
   expect(noCode.stderr).toBe("");
   expect((JSON.parse(noCode.stdout) as Result[])[0]?.origin).toBeNull();
+});
+
+test("read -: the picture comes from standard input", async () => {
+  const { dir, good } = await pictures();
+  const result = await run(["read", "-", "--format", "json", "--dir", dir], { input: await readFile(good) });
+  expect(result.code).toBe(0);
+  expect(result.stderr).toBe("");
+  const decoded = JSON.parse(result.stdout) as Result[];
+  expect(decoded[0]?.file).toBe("-");
+  expect(decoded[0]?.origin).toMatchObject({ page: "/orders/:id", width: 1440, height: 900 });
+});
+
+test("read -: empty standard input says what to pipe in", async () => {
+  const { dir } = await pictures();
+  const result = await run(["read", "-", "--dir", dir], { input: Buffer.alloc(0) });
+  expect(result.code).toBe(2);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("standard input was empty");
 });
