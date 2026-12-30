@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -56,12 +56,16 @@ export interface Run {
 }
 
 /** The real command. Variables of the CI server that runs these tests are left out. */
-export function run(args: string[], { cwd = ROOT, env = {} }: { cwd?: string; env?: Record<string, string> } = {}): Promise<Run> {
+export function run(args: string[], { cwd = ROOT, env = {}, input }: { cwd?: string; env?: Record<string, string>; input?: Buffer } = {}): Promise<Run> {
   const { PATH, Path, SystemRoot, TEMP, HOME } = process.env;
   return new Promise((resolve) => {
-    execFile(process.execPath, [path.join(ROOT, "dist/cli.js"), ...args], { cwd, env: { PATH, Path, SystemRoot, TEMP, HOME, ...env }, maxBuffer: 1 << 26 }, (error, stdout, stderr) => {
-      resolve({ code: error ? Number(error.code) : 0, stdout, stderr });
-    });
+    const child = spawn(process.execPath, [path.join(ROOT, "dist/cli.js"), ...args], { cwd, env: { PATH, Path, SystemRoot, TEMP, HOME, ...env } });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+    child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
+    child.stdin.end(input);
   });
 }
 
