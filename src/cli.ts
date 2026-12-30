@@ -14,6 +14,8 @@ const HELP = `Usage:
 Options for read:
   -d, --dir <folder>     the Git repo of the app. Default: the current folder
   -f, --format <name>    text (default) or json
+  A picture named "-" is read from standard input, so a pipe works:
+  curl -s <url> | screenshot-origin read -
 
 Options for script:
       --show <when>      preview (default): empty in a production build.
@@ -36,6 +38,20 @@ Exit codes for read:
 
 Pictures stay on this computer.`;
 
+/** The picture a pipe brings, for `read -`. Read once, however often "-" is named. */
+let piped: Promise<Buffer> | undefined;
+function fromStandardInput(): Promise<Buffer> {
+  piped ??= (async () => {
+    if (process.stdin.isTTY) throw new Error("standard input is a terminal, so there is no picture to read. Pipe one in, as in: curl -s <url> | screenshot-origin read -");
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+    const image = Buffer.concat(chunks);
+    if (image.length === 0) throw new Error("standard input was empty. Pipe a picture in, as in: curl -s <url> | screenshot-origin read -");
+    return image;
+  })();
+  return piped;
+}
+
 async function readAll(files: string[], dir: string, format: string): Promise<number> {
   if (files.length === 0) throw new SetupError("Give at least one picture");
   if (format !== "text" && format !== "json") throw new SetupError(`Unknown format: ${format}`);
@@ -51,7 +67,7 @@ async function readAll(files: string[], dir: string, format: string): Promise<nu
   for (const file of files) {
     let image: Buffer;
     try {
-      image = await readFile(file);
+      image = file === "-" ? await fromStandardInput() : await readFile(file);
     } catch (error) {
       reportError(`Could not open ${file}: ${(error as Error).message}`);
       continue;
